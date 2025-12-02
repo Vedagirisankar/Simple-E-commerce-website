@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simple Ecommerce Store — Enhanced</title>
+  <!-- Tailwind CDN for quick styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 text-black-800">
+  <header class="bg-gray-900 text-white">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-2xl font-semibold">My Ecommerce Store</h1>
+      <div class="flex gap-3 items-center">
+        <input id="search" type="search" placeholder="Search products..." class="px-3 py-2 rounded-md text-sm w-64" />
+        <select id="category" class="px-3 py-2 rounded-md text-sm">
+          <option value="all">All Categories</option>
+          <option value="electronics">Electronics</option>
+          <option value="fashion">Fashion</option>
+          <option value="home">Home</option>
+        </select>
+        <button id="cart-btn" class="relative bg-blue-600 px-4 py-2 rounded-md text-white">Cart <span id="cart-count" class="ml-2 inline-block bg-white text-blue-600 rounded-full px-2 text-xs">0</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+    <!-- Products grid -->
+    <section>
+      <div id="products" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"></div>
+    </section>
+
+    <!-- Checkout / summary area (hidden until used) -->
+    <section id="checkout" class="mt-8 hidden">
+      <div class="bg-white p-6 rounded-lg shadow">
+        <h2 class="text-xl font-semibold mb-4">Checkout</h2>
+        <div id="order-summary"></div>
+        <div class="mt-4 flex gap-2">
+          <button id="place-order" class="bg-green-600 text-white px-4 py-2 rounded">Place Order</button>
+          <button id="continue-shopping" class="bg-gray-200 px-4 py-2 rounded">Continue Shopping</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Cart modal -->
+  <div id="cart-modal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-center justify-center z-50">
+    <div class="bg-white w-full max-w-md rounded-lg p-4 shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold">Your Cart</h3>
+        <button id="close-cart" class="text-gray-600">Close</button>
+      </div>
+      <div id="cart-items" class="space-y-3 max-h-64 overflow-auto"></div>
+      <div class="mt-4 flex items-center justify-between">
+        <div class="font-semibold">Total: <span id="cart-total">₹0</span></div>
+        <div class="flex gap-2">
+          <button id="checkout-btn" class="bg-blue-600 text-white px-3 py-2 rounded">Checkout</button>
+          <button id="clear-cart" class="bg-red-100 px-3 py-2 rounded text-red-600">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="bg-gray-900 text-white mt-12">
+    <div class="max-w-6xl mx-auto px-4 py-6 text-center">© 2025 My Store. All rights reserved.</div>
+  </footer>
+
+  <script>
+    // Sample product data (would come from backend in a real app)
+    const PRODUCTS = [
+      { id: 1, title: 'Wireless Headphones', price: 2499, category: 'electronics', img: 'https://img.freepik.com/free-photo/still-life-wireless-cyberpunk-headphones_23-2151072209.jpg?semt=ais_hybrid&w=740&q=80' },
+      { id: 2, title: 'Sports Shoes', price: 1999, category: 'fashion', img: 'https://img.pikbest.com/origin/10/48/96/26SpIkbEsTk6c.png!w700wp' },
+      { id: 3, title: 'Coffee Maker', price: 3499, category: 'home', img: 'https://atlas-content-cdn.pixelsquid.com/stock-images/coffee-maker-BY624R4-600.jpg' },
+      { id: 4, title: 'Smart Watch', price: 3999, category: 'electronics', img: 'https://t4.ftcdn.net/jpg/06/60/68/37/360_F_660683718_qo0q1V2RuLO56S7cu4VMb078m10U6WW8.jpg' },
+      { id: 5, title: 'Jeans', price: 1299, category: 'fashion', img: 'https://thumbs.dreamstime.com/b/blue-jeans-isolated-white-34440719.jpg' },
+      { id: 6, title: 'Desk Lamp', price: 799, category: 'home', img: 'https://pngimg.com/d/lamp_PNG108705.png' }
+    ];
+
+    // State
+    let cart = {}; // { productId: qty }
+
+    // DOM refs
+    const productsEl = document.getElementById('products');
+    const searchEl = document.getElementById('search');
+    const categoryEl = document.getElementById('category');
+    const cartBtn = document.getElementById('cart-btn');
+    const cartModal = document.getElementById('cart-modal');
+    const cartItemsEl = document.getElementById('cart-items');
+    const cartTotalEl = document.getElementById('cart-total');
+    const cartCountEl = document.getElementById('cart-count');
+    const checkoutBtn = document.getElementById('checkout-btn');
+    const checkoutSection = document.getElementById('checkout');
+    const orderSummary = document.getElementById('order-summary');
+    const closeCartBtn = document.getElementById('close-cart');
+    const clearCartBtn = document.getElementById('clear-cart');
+    const placeOrderBtn = document.getElementById('place-order');
+    const continueShoppingBtn = document.getElementById('continue-shopping');
+
+    // Render products based on filters
+    function renderProducts() {
+      const q = searchEl.value.trim().toLowerCase();
+      const cat = categoryEl.value;
+      productsEl.innerHTML = '';
+      const filtered = PRODUCTS.filter(p => {
+        if (cat !== 'all' && p.category !== cat) return false;
+        if (q && !p.title.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (filtered.length === 0) {
+        productsEl.innerHTML = '<div class="col-span-full text-center text-gray-600">No products match.</div>';
+        return;
+      }
+      filtered.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-lg shadow p-4 flex flex-col';
+        card.innerHTML = `
+          <img src="${p.img}" alt="${p.title}" class="w-full h-44 object-cover rounded-md mb-3" />
+          <h3 class="font-semibold text-lg">${p.title}</h3>
+          <div class="text-sm text-gray-600 mb-3">Category: ${p.category}</div>
+          <div class="mt-auto flex items-center justify-between">
+            <div class="font-semibold">₹${p.price}</div>
+            <button data-id="${p.id}" class="add-cart bg-blue-600 text-white px-3 py-1 rounded">Add</button>
+          </div>
+        `;
+        productsEl.appendChild(card);
+      });
+    }
+
+    // Cart utilities
+    function saveCart() { localStorage.setItem('simple_cart', JSON.stringify(cart)); }
+    function loadCart() { const c = localStorage.getItem('simple_cart'); cart = c ? JSON.parse(c) : {}; updateCartUI(); }
+
+    function updateCartUI() {
+      // count
+      const count = Object.values(cart).reduce((s, q) => s + q, 0);
+      cartCountEl.textContent = count;
+
+      // items
+      cartItemsEl.innerHTML = '';
+      let total = 0;
+      if (count === 0) cartItemsEl.innerHTML = '<div class="text-gray-600">Cart is empty.</div>';
+      for (const idStr of Object.keys(cart)) {
+        const id = Number(idStr);
+        const qty = cart[id];
+        const prod = PRODUCTS.find(p => p.id === id);
+        if (!prod) continue;
+        total += prod.price * qty;
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between';
+        row.innerHTML = `
+          <div class="flex items-center gap-3">
+            <img src="${prod.img}" alt="" class="w-12 h-12 object-cover rounded" />
+            <div>
+              <div class="font-medium">${prod.title}</div>
+              <div class="text-sm text-gray-600">₹${prod.price} x ${qty}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button data-id="${id}" class="decr py-1 px-2 rounded border">-</button>
+            <button data-id="${id}" class="incr py-1 px-2 rounded border">+</button>
+          </div>
+        `;
+        cartItemsEl.appendChild(row);
+      }
+      cartTotalEl.textContent = '₹' + total;
+      saveCart();
+    }
+
+    // Actions
+    document.addEventListener('click', (e) => {
+      if (e.target.matches('.add-cart')) {
+        const id = Number(e.target.dataset.id);
+        cart[id] = (cart[id] || 0) + 1;
+        updateCartUI();
+      }
+      if (e.target.matches('.incr')) {
+        const id = Number(e.target.dataset.id);
+        cart[id] = (cart[id] || 0) + 1;
+        updateCartUI();
+      }
+      if (e.target.matches('.decr')) {
+        const id = Number(e.target.dataset.id);
+        cart[id] = (cart[id] || 0) - 1;
+        if (cart[id] <= 0) delete cart[id];
+        updateCartUI();
+      }
+    });
+
+    cartBtn.addEventListener('click', () => { cartModal.classList.remove('hidden'); cartModal.classList.add('flex'); });
+    closeCartBtn.addEventListener('click', () => { cartModal.classList.remove('flex'); cartModal.classList.add('hidden'); });
+    clearCartBtn.addEventListener('click', () => { cart = {}; updateCartUI(); });
+
+    checkoutBtn.addEventListener('click', () => {
+      cartModal.classList.add('hidden'); cartModal.classList.remove('flex');
+      showCheckout();
+    });
+
+    function showCheckout() {
+      // build summary
+      const lines = [];
+      let total = 0;
+      for (const idStr in cart) {
+        const id = Number(idStr);
+        const qty = cart[id];
+        const p = PRODUCTS.find(x => x.id === id);
+        if (!p) continue;
+        lines.push(`<div class=\"flex justify-between py-1\"><div>${p.title} × ${qty}</div><div>₹${p.price * qty}</div></div>`);
+        total += p.price * qty;
+      }
+      if (lines.length === 0) {
+        orderSummary.innerHTML = '<div class="text-gray-600">Your cart is empty.</div>';
+      } else {
+        orderSummary.innerHTML = lines.join('') + `<div class=\"mt-3 font-semibold\">Total: ₹${total}</div>`;
+      }
+      checkoutSection.classList.remove('hidden');
+      window.scrollTo({ top: checkoutSection.offsetTop - 20, behavior: 'smooth' });
+    }
+
+    placeOrderBtn.addEventListener('click', () => {
+      // placeholder for real order process
+      alert('Order placed! (demo)');
+      cart = {};
+      updateCartUI();
+      checkoutSection.classList.add('hidden');
+    });
+
+    continueShoppingBtn.addEventListener('click', () => { checkoutSection.classList.add('hidden'); });
+
+    // filters
+    searchEl.addEventListener('input', renderProducts);
+    categoryEl.addEventListener('change', renderProducts);
+
+    // init
+    loadCart();
+    renderProducts();
+  </script>
+</body>
+</html>
